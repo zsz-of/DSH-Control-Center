@@ -142,6 +142,20 @@ test('优化：空草稿 / 超长草稿 / 无可用路由 / 流内错误都给�
   })
   await assert.rejects(() => failing.optimize('x', { settings: { provider: 'p1', model: 'm1' } }), /未完成/)
 
+  // 终止块带的 failure 事实（dsh-llm 的 adapterFailureChunk：{message, code, status}）
+  // 必须透传到报错文案里——只说「未完成（error）」等于把 provider 的真实原因吞掉。
+  const detailed = new optimize.PromptOptimizer({
+    llm: fakeLlm({
+      chunks: [
+        { type: 'finish', reason: { kind: 'error', failure: { message: '无效的 API 凭据', code: 'INVALID_CREDENTIAL', status: 401 } } },
+      ],
+    }),
+  })
+  await assert.rejects(
+    () => detailed.optimize('x', { settings: { provider: 'p1', model: 'm1' } }),
+    /无效的 API 凭据 \[INVALID_CREDENTIAL\] HTTP 401/,
+  )
+
   const empty = new optimize.PromptOptimizer({ llm: fakeLlm({ chunks: [{ type: 'text-delta', text: '   ' }] }) })
   await assert.rejects(() => empty.optimize('x', { settings: { provider: 'p1', model: 'm1' } }), /没有返回任何内容|空结果/)
 })

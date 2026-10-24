@@ -4,10 +4,10 @@
 > 并在聊天输入框上提供一个「AI 提示词优化」按钮。
 
 开发者：zsz
-版本：0.2.1
+版本：0.4.0
 编写语言：JavaScript（ESM，Node.js 20+，运行时零第三方依赖）
 依赖环境：宿主平台 DeepSeek Harness（dsh）0.1.2-rc.1+ 及其 peer 包
-（`@deepseek-ai/cordis`、`dsh-agent`、`dsh-fs`、`dsh-host-webserver`、`dsh-llm`、`dsh-mcp-client`、`dsh-skill`），
+（`@deepseek-ai/cordis`、`dsh-agent`、`dsh-app-boot`、`dsh-atomic-write`、`dsh-fs`、`dsh-host-webserver`、`dsh-llm`、`dsh-mcp-client`、`dsh-skill`），
 由 dsh 以链接方式提供，随宿主版本走，不需要额外安装
 ## 许可证
 
@@ -64,8 +64,8 @@ host 半侧在 DSH Desktop **启动时**加载，client 半侧由浏览器**按 
 | 页面 | 能力 |
 |---|---|
 | **规则** | **全局规则**（`~/.dsh/rules`）、新建 / 编辑 / 删除 / 启停、**强加载**与**普通模式**两种加载方式、搜索、注入占用统计、打开目录、**AI 改规则时的审批档位**（每次询问 / 始终允许 / 禁止且不再询问）与已豁免工作区的清除 |
-| **模型** | **自动换模型**的策略：总开关、每个模型的**等级**（1 = 最强 / 2 / 3 / 未分级）、**屏蔽项**（不参与自动切换）、**提供方层级**（顺序即层级，换源只能向下） |
-| **MCP 服务器** | 图形化增删改启停、stdio 与 streamable-http 两种传输、环境变量与请求头、调用超时、**对 Agent 启用 / 禁用**、每台服务器实时挂载状态与错误原因 |
+| **模型** | **自动换模型**：一张**可连线的思维导图画布**——点一个节点再点另一个就把「这条失败了」连到「那条」（连线不改卡片位置），拖动摆位置（坐标随策略保存）、拖空白平移、滚轮缩放、点连线断开；每张卡片还能勾**屏蔽**（永不切换到它）；外加总开关、「一键铺一版」与「整理」（一条链一列、按连线顺序纵向分层） |
+| **MCP 服务器** | 按 **DSH 官方接入方式**把每台服务器写成 profile patch 里的 `@deepseek-ai/dsh-mcp-client` 行（写在一个带标记的**托管块**里，改完由 DSH 自己热重载）；图形化增删改启停、stdio 与 streamable-http 两种传输、环境变量与请求头、调用超时、**对 Agent 启用 / 禁用**、每行实时挂载状态与错误原因；一键**迁移**旧 `~/.dsh/mcp.json`；手工写进 profile 的别的 MCP 行只读展示并标「手工配置」 |
 | **技能** | 新建 / 编辑 / 删除、**对 Agent 启用 / 禁用**、frontmatter（描述 / whenToUse / 手动调用开关）、目录 bundle 与平铺文件两种形态 |
 | **记忆** | 跨会话长期记忆：全局 / 项目两种作用域、置顶、标签、逐条启停、注入占用统计 |
 | **导入** | 只读扫描本机二十多个 AI 客户端的 MCP 与技能，**勾选**后一次导入 DSH |
@@ -83,26 +83,37 @@ host 半侧在 DSH Desktop **启动时**加载，client 半侧由浏览器**按 
 所以这一步必须由插件自己按会话 id 算出全部落点再删；搜索索引（sqlite）不用管，它按「磁盘上还剩哪些会话」自己对账。
 
 **余额不足会自动换模型**：某个提供方报余额不足（平台适配器给的 `QUOTA` / `ACCOUNT_QUOTA`）时，插件把**当前这条会话**
-切到另一个提供方的模型，并代发一条「继续」（正文里写明从哪条换到了哪条）。换源规则就是「设置 → 模型」那一页写着的：
-**同级优先 → 没有同级降一级 → 未分级的排最后**，且**只能向下换**（失败提供方下面的提供方才会被选中），
-同提供方不选——余额不足通常是提供方/账号级的，换个同家模型大概率还是不足。
+切到模型，并代发一条「继续」（正文里写明从哪条换到了哪条）。
+规则就是「设置 → 模型」那一页上那张**可连线的换源图**：每个模型一个节点，节点之间的箭头读作
+「这条失败了就换到箭头指向的那条」；在画布上**点一个节点、再点另一个节点**就连出这条箭头，
+**连线/断开永远不动卡片位置**（位置只由你拖出来），**点连线**把它断开，**拖节点**摆位置；
+`整理` 才按连线重排一次——**一条链一列、纵向按层级往下排**，链与链之间按**连线顺序**从左到右，
+没连线的孤点垫在右边（手工摆的坐标随之清掉）。
+**屏蔽**（卡片右上角勾选，即 `models.blocked`）＝这个模型永远不会被切换**过去**：有箭头指着它也算链尾，
+屏蔽一个节点时指向它的连线会一起撤掉；但它自己不失败时照旧按它自己的箭头换走。
+没连线的模型是链尾——失败就停，让会话照常报余额不足。箭头指向一条已经不在目录里的路由不算错，
+引擎会顺着那条链继续往后找下一个还在的（卸载一个提供方不会把整条链掐断）。
+**换一次还是不行就接着换**：沿着箭头一路往下走，这条会话已经失败过的路由不再入选，所以图上写出来的环
+也不会转不停（有环时画布上会给出提示）；走到链尾或走到屏蔽项就停。一轮正常结束就清空这份记录，
+下次余额不足重新从这条算起。
 只改**这条会话**，不动全局默认模型（平台上那个模型选择器会顺带改默认，这里刻意走的是只改会话的那条路）；
 子代理会话与 Agent Teams 的子会话一样适用，各自换自己的模型。
-换源后输入框右下角的模型下拉会被**黄框高亮**（点它一下高亮就消失），并在输入框上方给一句说明；
-被拉黑（屏蔽项）或没有更低层候选时也会明说「换不了」，而不是静默失败。
+换源本身**静默完成**——不在输入框上加高亮、也不弹提示条，用户看到的就是那条代发的「继续」。
+老装机第一次打开「模型」页（或第一次触发换源）时，插件会把旧的「等级 + 提供方层级」按老规则铺成这张图
+并写回设置（旧的屏蔽项直接作为新的 `models.blocked` 留下来），之后等级与层级两个字段就不再存在。
 
 **项目规则只在会话里管**：控制中心是全局配置的页面，不掺项目作用域。要改某个工作区的项目规则，
 就在那个工作区的会话里点「对话 / **规则** / 轨迹」这一排中的「规则」——工作区由会话自己决定，
 不需要手动挑文件夹。切到这个页签时，平台底部那条输入框和左右两条宽度拖拽手柄会一起收起来——
 这个页面不发消息，留着它们只会误点。
 
-「打开目录 / 打开配置」在打开前会先把目标建出来：`~/.dsh/memory`、`~/.dsh/mcp.json` 这类
-「用到才有」的路径首次点击时并不存在，而系统文件管理器对不存在的路径既不报错也不开窗；
-要**定位**的那个文件还没建出来时（比如还没写过 MCP 的机器上没有 `mcp.json`），
+「打开目录 / 打开配置」在打开前会先把目标建出来：`~/.dsh/memory` 这类
+「用到才有」的目录首次点击时并不存在，而系统文件管理器对不存在的路径既不报错也不开窗；
+要**定位**的那个文件还没建出来时（比如还没配过 MCP 的机器上 profile patch 里还没有托管块），
 退回打开它所在的目录——`explorer.exe /select,<不存在的文件>` 会把桌面打开，那等于开错地方；
 失败会在右下角浮层里给出原因，不会静默没反应。
 
-**两种「关掉」的含义不同**：MCP 服务器关掉后**不挂载**，它的工具不会出现在任何 agent 的上下文里；
+**两种「关掉」的含义不同**：MCP 服务器关掉后**不挂载**（写进托管行的 `disabled: true`），它的工具不会出现在任何 agent 的上下文里；
 技能关掉后**从技能目录里摘掉**，因此既不注入上下文、也不响应 `/名称` 手动调用，若模型凭旧上下文
 再调一次会被明确拒绝并说明原因（`~/.dsh/skills/<名称>/SKILL.md` 里落到 `enabled: false`）。
 
@@ -139,7 +150,7 @@ host 半侧在 DSH Desktop **启动时**加载，client 半侧由浏览器**按 
 | `control_center_overview` | 看一眼规则 / 记忆 / MCP / 技能 / 备份的现状 | 否 |
 | `control_center_rule_list` | 列规则（可连正文） | 否 |
 | **`control_center_rule_write` / `_delete`** | 新建 / 覆盖 / 删除规则 | **是** |
-| `control_center_mcp` | MCP 服务器的 list / add / update / remove / enable / disable / reload | 否 |
+| `control_center_mcp` | MCP 服务器的 list / add / update / remove / enable / disable / reload / **migrate**（把旧 `mcp.json` 迁成官方行） | 否 |
 | `control_center_skill` | 技能的 list / save / remove | 否 |
 | `control_center_memory` | 记忆的 list / save / remove / pin / enable / disable | 否 |
 | `control_center_import` | 扫描别的客户端并批量导入 | 否 |
@@ -193,8 +204,10 @@ DSH 的规则注入、MCP 挂载、技能发现分别由不同插件承担，各
   超预算时强加载规则**降级为索引行**而不是静默消失，因此两种模式都保证可达。
 - **记忆是事实，规则是指令**。记忆按作用域注入：全局记忆每个会话都带上，项目记忆只在
   `cwd` 与登记目录一致时注入。同样有「正文 → 索引行 → 省略说明」的降级阶梯。
-- **MCP 改动立即生效**。`~/.dsh/mcp.json` 是唯一真源，插件在启动与每次保存后按它对账
-  挂载/卸载 `dsh-mcp-client`，不需要改 profile 配置、不需要重启桌面壳。
+- **MCP 走官方接入方式**。每台服务器就是 profile `cordis.patch.yml` 里的一行
+  `@deepseek-ai/dsh-mcp-client`，由控制中心写在带标记的**托管块**里；真源是 profile patch，
+  组合与重载都交给 DSH 自己的 loader，插件不再自建注册表、也不再在运行时 `ctx.plugin()` 私下挂载。
+  旧版写下的 `~/.dsh/mcp.json` 原样保留，可用「迁移」一键转成官方行（同名跳过，重复点没有副作用）。
   MCP 服务器本体由使用者自行安装，放在哪个目录都可以——这里只登记「怎么启动它」。
 - **技能目录与规则目录分开**，由插件注册到技能 registry 的全局层，所有 agent 都能看到。
   每条技能可以**对 Agent 关掉**：关掉后它从技能目录里彻底消失，因此不占注入上下文、`/名称` 也调不到；
@@ -218,10 +231,10 @@ DSH-Control-Center/           ← 仓库根（clone 下来就是源码目录本�
 │   ├── profile.js            ← frontmatter 读写与文本工具（零第三方依赖）
 │   ├── rules.js              ← 规则模型与注入渲染（纯函数，可单测）
 │   ├── memory.js             ← 记忆模型、作用域过滤与注入渲染（纯函数，可单测）
-│   ├── store.js              ← 规则/技能/MCP 的文件 IO 与校验
+│   ├── store.js              ← 规则/技能/旧 MCP 注册表的文件 IO 与校验
 │   ├── settings.js           ← 本插件设置（JSON）+ DSH 默认模型读取
 │   ├── skills.js             ← ~/.dsh/skills 的技能 provider
-│   ├── mcp.js                ← MCP 服务器运行时挂载管理
+│   ├── mcp.js                ← MCP 行：profile patch 托管块的读写 + 官方重载（composeEntries / reconcileProfilePatches）
 │   ├── zip.js                ← 极小 zip 读写（存储 + deflate，零依赖）
 │   ├── backup.js             ← 备份分区、打包、分析、恢复计划与执行
 │   ├── scan.js               ← 跨客户端扫描（JSON/TOML/YAML-ish）与导入
@@ -229,13 +242,13 @@ DSH-Control-Center/           ← 仓库根（clone 下来就是源码目录本�
 │   ├── optimize.js           ← 提示词优化（复用平台 llm 服务）
 │   ├── tools.js              ← 面向模型的 control_center_* 工具 + 规则审批闸门
 │   ├── api.js                ← /api/dsh-control-center
-│   ├── client/               ← 控制中心浏览器侧分片（14 片，95-panel 是整页与侧边栏入口）
+│   ├── client/               ← 控制中心浏览器侧分片（15 片，95-panel 是整页与侧边栏入口）
 │   └── client.js             ← 由分片拼接生成的客户端 bundle（勿手改）
 ├── scripts/
 │   ├── build-client.mjs      ← 分片 → lib/client.js（含语法自检、--check 模式）
 │   ├── install.mjs           ← 安装/回滚（先构建，再 junction + profile 接线 + 组合校验）
 │   └── import-rules.mjs      ← 从既有规则目录批量导入
-└── test/                     ← node --test 单元 + 集成测试（183 项）
+└── test/                     ← node --test 单元 + 集成测试（200 项）
 ```
 
 ### 为什么客户端是「分片 + 拼接」
@@ -265,7 +278,7 @@ Node 会从**真实路径**向上找依赖，只有补齐这一层 `@deepseek-ai
 插件随 DSH 启动加载，无独立进程、无后台服务：
 
 - host 半侧在 profile 组合时挂载，注册 `agent/pre-step` 注入（全局 + 项目规则、记忆）、HTTP API、
-  MCP 运行时、技能 provider、`control_center_*` 工具与规则审批闸门；
+  MCP 行管理（profile patch 托管块）、技能 provider、`control_center_*` 工具与规则审批闸门；
 - client 半侧由宿主按 `/plugins/dsh-control-center/client.js` 提供给浏览器，注册侧边栏入口、
   控制中心整页、会话「规则」视图与输入框上的优化按钮。
 
@@ -277,7 +290,8 @@ Node 会从**真实路径**向上找依赖，只有补齐这一层 `@deepseek-ai
 | 项目规则 | `<工作区>/.dsh/rules/<名称>.md` |
 | 技能 | `~/.dsh/skills/<名称>/SKILL.md` 或 `~/.dsh/skills/<名称>.md` |
 | 记忆 | `~/.dsh/memory/<名称>.md` |
-| MCP 注册表 | `~/.dsh/mcp.json` |
+| MCP 服务器（官方行） | `~/.dsh/profiles/<profile>/cordis.patch.yml` 里的托管块 |
+| 旧 MCP 注册表 | `~/.dsh/mcp.json`（迁移来源；迁移后原样保留，不再当真源） |
 | 本插件设置 | `~/.dsh/control-center/settings.json` |
 | 备份产物 | `~/.dsh/control-center/backups/*.zip` |
 
@@ -329,7 +343,8 @@ enabled: true
 `section` ∈ `rule | skill | memory | mcp | settings | backup | scan | reveal`。
 `reveal` 给 `path`（打开目录）或 `file`（在文件管理器里定位到它），失败会返回 400 与原因。
 字段名就是这两个（`path` 优先；旧客户端 bundle 发的 `dir` 仍被接受）；`file` 还不存在时退回打开父目录。
-技能分区的 `op` 有 `save | delete | toggle`（`toggle` 改的就是「对 Agent 启用/禁用」）。
+技能分区的 `op` 有 `save | delete | toggle`（`toggle` 改的就是「对 Agent 启用/禁用」）；
+MCP 分区的 `op` 有 `save | delete | toggle | sync | migrate`（`migrate` 把旧 `mcp.json` 迁成官方行，同名跳过）。
 备份分区的 `op` 有 `create | delete | inspect | restore`，其中 `inspect` 是**只读**的：
 它读备份目录里的一个产物、算出还原计划并返回覆盖/新建清单，界面的「还原」先用它把话说清楚，
 用户确认后才发 `restore`（可以只给 `token`（上传的包）或只给 `file`（目录里的产物），
@@ -343,7 +358,7 @@ enabled: true
 |---|---|---|
 | 全局规则 / 技能 / 记忆 | `~/.dsh` 下对应目录 | 一条一个文件 |
 | 项目规则 | 各工作区的 `<工作区>/.dsh/rules` | 随「规则」分区一起打进包（按绝对路径还原） |
-| MCP 服务器 | `~/.dsh/mcp.json` | 含环境变量与密钥，标「含密钥」 |
+| 旧 MCP 注册表 | `~/.dsh/mcp.json`（迁移前的来源） | 含环境变量与密钥，标「含密钥」；现在的 MCP 行在「已安装插件清单」的 profile patch 里 |
 | 已安装插件清单 | profile 的 `package.json`、`cordis.patch.yml`、`cordis.yml`、`pnpm-lock.yaml` | **不含 `node_modules`**：插件本体可从 npm 重装，版本与依赖声明才是不可再生的 |
 | 平台设置 | `$DSH_HOME/settings.yaml` | 默认模型、界面、权限预设 |
 | 全局指令 | `$DSH_HOME/AGENTS.md` | |
@@ -373,7 +388,7 @@ GitHub Copilot、Cursor、Windsurf、Cline、Roo Code、Qwen Code，外加**自�
 | TRAE 内置能力 | 本项目 | 说明 |
 |---|---|---|
 | 项目规则 / 用户规则 | ✅ 规则页 + 会话「规则」视图 | 全局规则在控制中心管，项目规则在会话里管；多一个「普通模式」加载方式与预算降级保证 |
-| MCP 市场与管理 | ✅ MCP 页 | 含运行时挂载状态与失败原因、对 Agent 启用/禁用；不代装服务器本体 |
+| MCP 市场与管理 | ✅ MCP 页 | 按官方接入方式写 profile 里的 MCP 行，含实时挂载状态与失败原因、对 Agent 启用/禁用、旧 `mcp.json` 一键迁移；不代装服务器本体 |
 | 技能（Skills） | ✅ 技能页 | 目录 bundle 与平铺两种形态，可对 Agent 启用/禁用 |
 | 记忆（Memory） | ✅ 记忆页 | 全局 / 项目作用域 + 注入 |
 | 配置备份 / 恢复 | ✅ 备份页 | 分区可选、普通 zip、导入与就地还原都是「先列替换清单再动手」（含自动快照） |

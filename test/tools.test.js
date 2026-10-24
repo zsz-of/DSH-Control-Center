@@ -43,6 +43,51 @@ after(async () => {
 })
 
 /**
+ * 假的 MCP 行管理器：只实现工具层要调的那几个动作，用来验「工具怎么调它」。
+ *
+ * 真正的落盘、patch 合并与官方重载由 `mcp.test.js` 用真实 {@link McpRuntime} 覆盖；
+ * 这里保留 `normalizeServer` 的真实校验，免得「非法输入报可读错误」这条退化。
+ */
+function fakeMcp() {
+  const servers = new Map()
+  const view = (server) => ({
+    ...server,
+    rowId: `mcp-${server.name}`,
+    managed: true,
+    status: { state: server.enabled === false ? 'disabled' : 'mounted' },
+  })
+  return {
+    ready: true,
+    patchPath: join(home, 'cordis.patch.yml'),
+    status: new Map(),
+    async list() {
+      return { servers: [...servers.values()].map(view) }
+    },
+    async save(input) {
+      const server = store.normalizeServer(input)
+      servers.set(server.name, server)
+    },
+    async remove(name) {
+      servers.delete(name)
+    },
+    async setEnabled(name, enabled) {
+      servers.set(name, { ...servers.get(name), enabled })
+    },
+    async replaceAll(list) {
+      servers.clear()
+      for (const item of list) {
+        const server = store.normalizeServer(item)
+        servers.set(server.name, server)
+      }
+    },
+    async migrate() {
+      return { added: [], skipped: [] }
+    },
+    async sync() {},
+  }
+}
+
+/**
  * 注册全部工具，返回按名字索引的定义与审批处理器。
  *
  * @param approval - 假的 `approval` 服务（平台审批通道的代用品）。
@@ -69,14 +114,14 @@ function mount(approval, questions) {
   }
   const state = { revision: 0 }
   const runtime = {
-    mcp: { sync: async () => {} },
+    mcp: fakeMcp(),
     invalidateSkills: () => {},
     bumpRevision: () => {
       state.revision += 1
     },
   }
   const dispose = tools.registerTools(ctx, runtime)
-  return { registered, gate, dispose, state }
+  return { registered, gate, dispose, state, mcp: runtime.mcp }
 }
 
 /** 跑一次工具的 execute。 */
@@ -306,22 +351,22 @@ test('工具：规则写入只在用户审批通过后才落盘（默认全局�
   }
 })
 
-test('工具：MCP 增删启停走真实注册表，非法输入报可读错误', async (t) => {
+test('工具：MCP 增删启停走官方行，非法输入报可读错误', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-tools 链接')
-  const { registered } = mount()
+  const { registered, mcp } = mount()
   await run(registered, 'control_center_mcp', { action: 'add', name: 'demo', transport: 'stdio', command: 'node', args: ['server.js'], env: 'A=1\nB=2' })
   const listed = await run(registered, 'control_center_mcp', { action: 'list' })
   assert.match(listed, /demo/)
   assert.match(listed, /node server\.js/)
-  const written = await store.readMcp()
-  assert.deepEqual(written.servers[0].env, { A: '1', B: '2' })
+  assert.match(listed, /已挂载/)
+  assert.deepEqual((await mcp.list()).servers[0].env, { A: '1', B: '2' })
 
   await run(registered, 'control_center_mcp', { action: 'disable', name: 'demo' })
-  assert.equal((await store.readMcp()).servers[0].enabled, false)
+  assert.equal((await mcp.list()).servers[0].enabled, false)
   await assert.rejects(() => run(registered, 'control_center_mcp', { action: 'enable', name: '不存在' }), /不存在/)
   await assert.rejects(() => run(registered, 'control_center_mcp', { action: 'add', name: 'bad name' }), /服务器名/)
   await run(registered, 'control_center_mcp', { action: 'remove', name: 'demo' })
-  assert.deepEqual((await store.readMcp()).servers, [])
+  assert.deepEqual((await mcp.list()).servers, [])
 })
 
 test('工具：记忆与技能可直接增删', async (t) => {

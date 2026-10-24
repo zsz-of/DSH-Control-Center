@@ -92,15 +92,56 @@ function mountApi(launch) {
       },
     },
     {
-      // 假 MCP 运行时：只需要 API 层实际用到的那几个成员。
-      // `syncInBackground` 取代了过去的 `sync`（HTTP 路径不再 await 对账），这里补上即可。
-      mcp: { snapshot: () => ({}), syncInBackground: () => {} },
+      // 假 MCP 运行时：官方接入后 API 层读的是「patch 里声明的行 + Loader 状态」。
+      mcp: fakeMcp(),
       bumpRevision: () => {},
     },
     { launch },
   )
   assert.ok(route !== undefined, 'API 没有注册到 webServer')
   return route.handler
+}
+
+/**
+ * 假 MCP 运行时：只覆盖 API 层实际用到的成员。
+ *
+ * 真家伙要把行写进 profile patch 再让官方 Loader 重载，测试里只需要一份内存实现，
+ * 让「保存 / 删除 / 启停 / 重载 / 迁移」这些 HTTP 路径能被验证到。
+ */
+function fakeMcp() {
+  const servers = []
+  return {
+    ready: true,
+    patchPath: 'C:\\fake-profile\\cordis.patch.yml',
+    status: new Map(),
+    onSettled: undefined,
+    list: async () => ({
+      servers: servers.map((server) => ({ ...server, managed: true, status: { state: 'mounted' } })),
+    }),
+    legacy: async () => ({ servers: [], error: undefined }),
+    save: async (input) => {
+      const index = servers.findIndex((server) => server.name === input.name)
+      if (index < 0) servers.push({ ...input })
+      else servers[index] = { ...input }
+      return []
+    },
+    remove: async (name) => {
+      const index = servers.findIndex((server) => server.name === name)
+      if (index >= 0) servers.splice(index, 1)
+      return []
+    },
+    setEnabled: async (name, enabled) => {
+      const found = servers.find((server) => server.name === name)
+      if (found !== undefined) found.enabled = enabled
+      return []
+    },
+    sync: async () => [],
+    migrate: async () => ({ added: [], skipped: [] }),
+    replaceAll: async (next) => {
+      servers.splice(0, servers.length, ...next)
+      return []
+    },
+  }
 }
 
 /**
@@ -120,7 +161,7 @@ function mountRuntime(runtime) {
         },
       },
     },
-    { mcp: { snapshot: () => ({}), syncInBackground: () => {} }, bumpRevision: () => {}, ...runtime },
+    { mcp: fakeMcp(), bumpRevision: () => {}, ...runtime },
   )
   assert.ok(route !== undefined, 'API 没有注册到 webServer')
   return route.handler
@@ -632,12 +673,9 @@ test('API：/routes 与 /optimize 的默认模型走 runtime.readDefaultModel（
   assert.equal(optimized.body.text, '把提示词写清楚（已优化）')
 })
 
-test('API：模型策略能保存、/state 带得出目录与策略、/switch 读得回也确认得掉', async (t) => {
+test('API：模型策略能保存、/state 带得出目录与策略', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
-  const handler = mountRuntime({
-    // 桩 runtime 里塞一条「刚换过源」的通知：GET 读得到、POST 能确认。
-    modelSwitches: new Map([['s1', { at: 1, acknowledged: false, ok: true, from: { provider: 'p1', model: 'a' }, to: { provider: 'p2', model: 'b' } }]]),
-  })
+  const handler = mountRuntime({})
 
   const state = await call(handler, 'GET', '/api/dsh-control-center/state')
   assert.equal(state.status, 200)
@@ -652,24 +690,42 @@ test('API：模型策略能保存、/state 带得出目录与策略、/switch �
     JSON.stringify({
       section: 'model',
       op: 'save',
-      models: { autoSwitch: false, tiers: { 'p1/m1': 2, 'p1/m2': 9 }, blocked: ['p2/m2'], providerOrder: ['p1', 'p2'] },
+      models: {
+        autoSwitch: false,
+        routes: { 'p1/m1': 'p2/m1', 'p1/m2': 'p1/m2', 'p1/m3': '' },
+      },
     }),
   )
   assert.equal(saved.status, 200)
   assert.equal(saved.body.result.models.autoSwitch, false)
-  assert.deepEqual(saved.body.result.models.tiers, { 'p1/m1': 2 }, '越界的等级写不进去')
-  assert.deepEqual(saved.body.result.models.blocked, ['p2/m2'])
-
-  const read = await call(handler, 'GET', '/api/dsh-control-center/switch?session=s1')
-  assert.equal(read.body.switch.ok, true)
-  assert.equal(read.body.switch.acknowledged, false)
-  const ack = await call(handler, 'POST', '/api/dsh-control-center/switch', JSON.stringify({ session: 's1' }))
-  assert.equal(ack.body.acknowledged, true)
-  const again = await call(handler, 'GET', '/api/dsh-control-center/switch?session=s1')
-  assert.equal(again.body.switch.acknowledged, true, '确认过就不再高亮')
-  const unknown = await call(handler, 'GET', '/api/dsh-control-center/switch?session=别的')
-  assert.equal(unknown.body.switch, null)
+  assert.deepEqual(saved.body.result.models.routes, { 'p1/m1': 'p2/m1' }, '自环与空值写不进去')
 
   // 复位：别把 autoSwitch=false 留给同文件后面的用例。
-  await settings.writeSettings({ models: { autoSwitch: true, tiers: {}, blocked: [], providerOrder: [] } })
+  await settings.writeSettings({ models: { autoSwitch: true, routes: {} } })
+})
+
+test('API：/state 能解析 RPC 包装的模型目录 { value: { groups: [...] } }', async (t) => {
+  if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
+  const handler = mountRuntime({
+    modelCatalog: async () => ({
+      value: {
+        groups: [
+          { id: 'p1', name: '一号', models: [{ id: 'm1', name: '模型甲' }] },
+          { id: 'p2', name: '二号', models: [{ id: 'm2', name: '模型乙', reasoning: { defaultEffort: 'medium' } }] },
+        ],
+      },
+    }),
+  })
+
+  const state = await call(handler, 'GET', '/api/dsh-control-center/state')
+  assert.equal(state.status, 200)
+  assert.equal(state.body.state.models.available, true, '目录可用')
+  assert.deepEqual(
+    state.body.state.models.providers.map((p) => ({ id: p.id, name: p.name, models: p.models.map((m) => m.id) })),
+    [
+      { id: 'p1', name: '一号', models: ['m1'] },
+      { id: 'p2', name: '二号', models: ['m2'] },
+    ],
+    'RPC 包装被正确解包成 providers',
+  )
 })

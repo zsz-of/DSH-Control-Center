@@ -181,14 +181,13 @@ function fixtureState(overrides = {}) {
       backup: { retention: 20, snapshotBeforeImport: true },
       scan: { disabled: [], custom: [] },
       ui: { defaultTab: 'rule' },
-      models: { autoSwitch: true, tiers: {}, blocked: [], providerOrder: [] },
+      models: { autoSwitch: true, routes: {}, blocked: [], positions: {} },
     },
-    // 「模型」页读的是这一段：策略 + 平台给的模型目录（host 已按策略排过序）。
+    // 「模型」页读的是这一段：换源图 + 屏蔽项 + 平台给的模型目录。
     models: {
       autoSwitch: true,
-      tiers: { 'p1/m1': 1 },
-      blocked: ['p2/m2'],
-      providerOrder: ['p1', 'p2'],
+      routes: { 'p1/m1': 'p2/m2', 'p2/m2': 'p1/m2' },
+      blocked: [],
       available: true,
       providers: [
         { id: 'p1', name: '一号', models: [{ id: 'm1', name: '强' }, { id: 'm2', name: '中' }] },
@@ -643,58 +642,120 @@ function findAll(element, match, found = []) {
   return found
 }
 
-test('客户端：「模型」页把提供方层级、模型等级与屏蔽项渲染出来', async () => {
+test('客户端：「模型」页是一张能连线、能屏蔽的思维导图画布', async () => {
   const exports = await loadBundle()
   const state = fixtureState()
   const act = { run: async () => ({ ok: false }), refresh: async () => {}, report: () => {}, flash: () => {} }
   const tree = exports.__internals.tabs.ModelTierTab({ state, act, busy: false, error: null })
 
-  const selects = findAll(tree, (element) => element.type === 'select')
+  const nodes = findAll(tree, (element) => element.props?.className === 'dcc-node')
+  const edges = findAll(tree, (element) => element.props?.className === 'dcc-edge')
+  const blocks = findAll(tree, (element) => element.props?.className === 'dcc-node-block')
   const boxes = findAll(tree, (element) => element.type === 'input' && element.props?.type === 'checkbox')
-  const tierBoxes = boxes.filter((box) => box.props.role !== 'switch')
-  assert.equal(selects.length, 3, '两个 p1 模型 + 一个 p2 模型各一个等级下拉')
-  assert.equal(selects[0].props.value, '1', '登记过 1 级的模型要选中 1 级')
-  assert.ok(
-    selects[0].props.children.some((option) => option.props.children === '1 级 · 最强'),
-    '等级下拉里要有「1 级 · 最强」这一档（1 = 最强是用户裁决）',
-  )
-  assert.equal(selects[1].props.value, '', '没登记等级的模型显示「未分级」')
-  assert.equal(boxes.length, 4, '三个「不自动切换」+ 一个「自动换模型」总开关')
-  assert.equal(tierBoxes.length, 3)
-  assert.equal(tierBoxes.filter((box) => box.props.checked).length, 1, '屏蔽项要勾上（p2/m2）')
+  assert.equal(nodes.length, 3, '目录里三个模型 = 画布上三张卡片')
+  assert.equal(edges.length, 2, '两条连线（p1/m1→p2/m2、p2/m2→p1/m2）')
+  assert.equal(blocks.length, 3, '每张卡片都有「屏蔽」勾选')
+  assert.equal(boxes.length, 4, '三个屏蔽勾选 + 一个「自动换模型」总开关')
+  assert.equal(nodes[1].props['data-end'], 'true', '没连线的模型标成链尾')
+  assert.equal(nodes[0].props['data-blocked'], 'false')
+  assert.match(String(nodes[0].props.style.left), /px$/, '节点用画布坐标绝对定位')
+  assert.equal(edges[0].props.markerEnd, 'url(#dcc-mind-arrow)', '连线要带箭头')
   const text = collectStrings(tree).join(' ')
-  assert.match(text, /1\. 一号/)
-  assert.match(text, /2\. 二号/)
-  assert.match(text, /向下/)
-})
+  assert.match(text, /点一个节点选中/)
+  assert.match(text, /链尾 · 失败就停/)
+  assert.match(text, /余额不足/)
+  assert.match(text, /屏蔽/)
+  assert.ok(
+    findAll(tree, (element) => collectStrings(element).includes('整理')).length > 0,
+    '要有「整理」按钮',
+  )
 
-test('客户端：换源提示条说清「从哪换到哪」，没有候选时指路控制中心', async () => {
-  const exports = await loadBundle()
-  const { SwitchNoticeChip } = exports.__internals.composer
-  const ok = SwitchNoticeChip({
-    notice: { ok: true, from: { provider: 'p1', model: 'strong' }, to: { provider: 'p2', model: 'mid' } },
-    onDismiss: () => {},
+  // 屏蔽一个节点：它自己退出换源图（指向它的箭头不再画出来），卡片打上 data-blocked。
+  const blockedState = fixtureState({
+    models: {
+      autoSwitch: true,
+      blocked: ['p2/m2'],
+      routes: { 'p1/m1': 'p2/m2', 'p1/m2': 'p2/m2' },
+      available: true,
+      providers: [
+        { id: 'p1', name: '一号', models: [{ id: 'm1', name: '强' }, { id: 'm2', name: '中' }] },
+        { id: 'p2', name: '二号', models: [{ id: 'm2', name: '中' }] },
+      ],
+    },
   })
-  const okText = collectStrings(ok).join(' ')
-  assert.match(okText, /已自动换源/)
-  assert.match(okText, /p1\/strong/)
-  assert.match(okText, /p2\/mid/)
+  const blockedTree = exports.__internals.tabs.ModelTierTab({ state: blockedState, act, busy: false, error: null })
+  assert.equal(
+    findAll(blockedTree, (element) => element.props?.className === 'dcc-edge').length,
+    0,
+    '箭头指着屏蔽项 → 那条线不画（引擎也当链尾）',
+  )
+  assert.equal(
+    findAll(blockedTree, (element) => element.props?.['data-blocked'] === 'true').length,
+    1,
+    '被屏蔽的卡片要标出来',
+  )
+  assert.match(collectStrings(blockedTree).join(' '), /已屏蔽 1 个模型/)
+  assert.match(collectStrings(blockedTree).join(' '), /不切换到这里/)
 
-  const bad = SwitchNoticeChip({ notice: { ok: false, from: { provider: 'p1', model: 'strong' } }, onDismiss: () => {} })
-  assert.match(collectStrings(bad).join(' '), /没有可自动切换的模型/)
+  // 图上写出环要给出提示（引擎靠「已经试过的不再入选」停下来，不会转不停）。
+  const cyclic = fixtureState({
+    models: {
+      autoSwitch: true,
+      routes: { 'p1/m1': 'p2/m2', 'p2/m2': 'p1/m1' },
+      available: true,
+      providers: [
+        { id: 'p1', name: '一号', models: [{ id: 'm1', name: '强' }] },
+        { id: 'p2', name: '二号', models: [{ id: 'm2', name: '中' }] },
+      ],
+    },
+  })
+  const cyclicTree = exports.__internals.tabs.ModelTierTab({ state: cyclic, act, busy: false, error: null })
+  assert.match(collectStrings(cyclicTree).join(' '), /图里有环/)
 })
 
-test('客户端：换源通知按会话存放，acknowledged 之后就不再高亮', async () => {
+test('客户端：整理按连线顺序纵向分层排布（连线本身不动坐标）', async () => {
   const exports = await loadBundle()
-  const store = exports.__internals.composer.modelSwitchStore
-  const seen = []
-  const unsubscribe = store.subscribe(() => seen.push(store.get('s1')))
-  store.set('s1', { at: 1, acknowledged: false, ok: true })
-  assert.equal(store.get('s1').acknowledged, false)
-  store.set('s1', { at: 1, acknowledged: true, ok: true })
-  assert.equal(store.get('s1').acknowledged, true)
-  assert.equal(seen.length, 2, '两次写入各通知一次')
-  store.set('s1', null)
-  assert.equal(store.get('s1'), null)
-  unsubscribe()
+  const { tidyPositions, liveRoutesOf, autoRoutes, edgePath } = exports.__internals.models
+  const providers = [
+    { id: 'p1', name: '一号', models: [{ id: 'm1', name: '甲' }, { id: 'm2', name: '乙' }] },
+    { id: 'p2', name: '二号', models: [{ id: 'm1', name: '丙' }] },
+  ]
+
+  // 没有连线时：全是孤点，竖着一列列铺。
+  const tidy = tidyPositions(providers, {}, new Set())
+  assert.deepEqual(tidy['p1/m1'], { x: 0, y: 0 })
+  assert.deepEqual(tidy['p1/m2'], { x: 0, y: 118 })
+  assert.deepEqual(tidy['p2/m1'], { x: 0, y: 236 })
+
+  // 连上 p1/m1 → p2/m1：这条链占一列，**纵向**按层级往下；没连线的孤点垫到右边一列。
+  const one = tidyPositions(providers, { 'p1/m1': 'p2/m1' }, new Set())
+  assert.deepEqual(one['p1/m1'], { x: 0, y: 0 }, '链头在第 0 层')
+  assert.deepEqual(one['p2/m1'], { x: 0, y: 118 }, '下一跳在同一列的第 1 层（纵向往下）')
+  assert.deepEqual(one['p1/m2'], { x: 300, y: 0 }, '孤点垫到右边那一列')
+
+  // 链与链的左右顺序 = 连线顺序：先连出来的那条排前面。
+  const four = [
+    { id: 'a', name: 'A', models: [{ id: 'x', name: 'x' }] },
+    { id: 'b', name: 'B', models: [{ id: 'y', name: 'y' }] },
+    { id: 'c', name: 'C', models: [{ id: 'z', name: 'z' }] },
+    { id: 'd', name: 'D', models: [{ id: 'w', name: 'w' }] },
+  ]
+  const ordered = tidyPositions(four, { 'c/z': 'd/w', 'b/y': 'a/x' }, new Set())
+  assert.equal(ordered['c/z'].x, 0, '先连的那条链占第 0 列')
+  assert.equal(ordered['d/w'].x, 0, '它的下一跳还在同一列')
+  assert.equal(ordered['b/y'].x, 300, '后连的链排到右边一列')
+  assert.equal(ordered['b/y'].y, 0)
+  assert.equal(ordered['a/x'].y, 118, '层级还是纵向往下')
+
+  // 屏蔽项当断链：指向被屏蔽的节点，整张图跟没连过一样（那个节点回孤点列）。
+  assert.deepEqual(
+    tidyPositions(providers, { 'p1/m1': 'p2/m1' }, new Set(['p2/m1'])),
+    tidy,
+    '被屏蔽的节点不接链',
+  )
+
+  // 剩下的图语义没变：指向屏蔽项的线不算数；一键铺一版跳过屏蔽项；连线仍从卡片右侧到左侧。
+  assert.deepEqual(liveRoutesOf(providers, { 'p1/m1': 'p2/m1' }, new Set(['p2/m1'])), {})
+  assert.deepEqual(Object.keys(autoRoutes(providers, new Set())).sort(), ['p1/m1', 'p1/m2'])
+  assert.match(edgePath({ x: 0, y: 0 }, { x: 300, y: 0 }), /^M 224 46 C /, '连线从源卡片右边中点到目标左边中点')
 })

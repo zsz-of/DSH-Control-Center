@@ -146,24 +146,53 @@ test('设置：DSH 默认模型优先取服务，服务缺席/形状不合法时
   )
 })
 
-test('设置：模型等级只认 1-3，屏蔽项与提供方层级去重；写入必须真的落盘', async () => {
+test('设置：换源图与屏蔽项只认非空字符串、自环丢掉；坐标只认有限数字', async () => {
   const normalized = settings.normalizeSettings({
     models: {
       autoSwitch: 'yes',
-      tiers: { 'p1/m1': 1, 'p1/m2': '2', 'p1/m3': 4, 'p1/m4': 'x', '': 1, '  ': 2 },
-      blocked: ['a/b', 'a/b', '  ', 42],
-      providerOrder: ['p1', 'p2', 'p1', ''],
+      routes: {
+        'p1/m1': 'p2/m1',
+        'p1/m2': 'p2/m2',
+        'p1/m3': 'p1/m3',
+        'p1/m4': '',
+        'p1/m5': 42,
+        '  ': 'p2/m1',
+        ' p1/m6 ': ' p2/m3 ',
+      },
+      blocked: ['p2/m1', 'p2/m1', '  ', 42, ' p3/m2 '],
+      positions: {
+        'p1/m1': { x: 12, y: -4 },
+        'p1/m2': { x: '30', y: 40 },
+        'p1/m3': { x: '左边' },
+        'p1/m4': { x: Number.POSITIVE_INFINITY, y: 0 },
+        'p1/m5': { x: 1e9, y: 0 },
+        'p1/m6': null,
+        'p1/m7': { x: 5, y: 6 },
+      },
     },
   })
   assert.equal(normalized.models.autoSwitch, true, '不是布尔就退回默认（开）')
-  assert.deepEqual(normalized.models.tiers, { 'p1/m1': 1, 'p1/m2': 2 }, '等级只认 1|2|3，其余丢弃')
-  assert.deepEqual(normalized.models.blocked, ['a/b'], '屏蔽项去重、丢掉非字符串')
-  assert.deepEqual(normalized.models.providerOrder, ['p1', 'p2'], '提供方层级去重、丢掉空串')
+  assert.deepEqual(
+    normalized.models.routes,
+    { 'p1/m1': 'p2/m1', 'p1/m2': 'p2/m2', 'p1/m6': 'p2/m3' },
+    '空键/空值/非字符串/自环都丢掉，其余两端去空白后原样保留',
+  )
+  assert.deepEqual(
+    normalized.models.blocked,
+    ['p2/m1', 'p3/m2'],
+    '屏蔽项去重、丢掉空的与非字符串、两端去空白',
+  )
+  assert.deepEqual(
+    normalized.models.positions,
+    { 'p1/m1': { x: 12, y: -4 }, 'p1/m2': { x: 30, y: 40 }, 'p1/m7': { x: 5, y: 6 } },
+    '坐标只认有限数字（数字字符串也收），离谱值与非对象丢掉——它不参与换源，坏数据退回自动排布',
+  )
 
   // 写盘往返：`writeSettings` 必须把 models 合并进去（漏了它时页面「保存」等于什么都没发生）。
-  await settings.writeSettings({ models: { autoSwitch: false, tiers: { 'p1/m1': 3 } } })
+  await settings.writeSettings({ models: { autoSwitch: false, routes: { 'p1/m1': 'p2/m1' }, blocked: ['p9/x'] } })
   const after = await settings.readSettings()
   assert.equal(after.models.autoSwitch, false)
-  assert.deepEqual(after.models.tiers, { 'p1/m1': 3 })
-  await settings.writeSettings({ models: { autoSwitch: true, tiers: {} } })
+  assert.deepEqual(after.models.routes, { 'p1/m1': 'p2/m1' })
+  assert.deepEqual(after.models.blocked, ['p9/x'])
+  await settings.writeSettings({ models: { autoSwitch: true, routes: {}, blocked: [], positions: {} } })
 })
