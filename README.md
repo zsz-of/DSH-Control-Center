@@ -3,7 +3,7 @@
 > 把 DSH 里分散的**规则**与 **MCP 服务器**收进同一个图形化控制中心。
 > 侧边栏底部「设置」上方进入；会话里另有「规则」页签编辑当前工作区的项目规则。
 
-开发者：zsz　版本：1.0.0
+开发者：zsz　版本：1.1.0
 
 ## 许可证
 
@@ -34,6 +34,9 @@ dsh-atomic-write / dsh-tools），由 dsh 以链接方式提供，随宿主版�
   `@deepseek-ai/dsh-mcp-client` 行，写在带标记的**托管块**里，由官方 Loader 挂载/重连/卸载。
   支持 stdio 与 streamable-http、环境变量与请求头、超时、对 Agent 启停、实时挂载状态与失败原因；
   一键把旧 `~/.dsh/mcp.json` 迁移成官方行（同名跳过，旧文件保留）。手工写进 profile 的行只读展示。
+- **输入框 ✨ 提示词优化**：聊天输入框上的按钮把当前草稿交给 DSH 已配置的模型改写，结果**直接写回输入框**，
+  并在旁边给一次「撤销」回到原文。默认跟随 DSH 默认模型、默认关闭思考；优化进行中只给文字区盖灰罩与扫光，
+  下排按钮照常可用。可在设置里关闭、指定专属路由或自定义系统提示词（见 `lib/optimize.js`）。
 
 ### Agent 可调用的工具
 
@@ -55,12 +58,13 @@ Source/
 │   ├── profile.js    frontmatter 读写与文本工具（零依赖）
 │   ├── rules.js      规则模型与注入渲染（纯函数）
 │   ├── store.js      规则与旧 MCP 注册表的文件 IO
-│   ├── settings.js   本插件设置（规则审批档位）
+│   ├── settings.js   本插件设置（规则审批档位 + 优化开关）
 │   ├── mcp.js        MCP 官方行：profile patch 托管块读写 + 官方重载
+│   ├── optimize.js   提示词优化（复用平台 llm，默认关闭思考）
 │   ├── reveal.js     打开目录 / 定位文件（无 peer 依赖，可单测）
 │   ├── tools.js      control_center_* 工具 + 规则审批闸门
 │   ├── api.js        /api/dsh-control-center
-│   ├── client/       浏览器侧分片（00-head → 99-tail），规则页与 MCP 页
+│   ├── client/       浏览器侧分片（00-head → 99-tail），规则页 / MCP 页 / 输入框优化按钮
 │   └── client.js     由分片拼接生成（勿手改）
 ├── scripts/          build-client.mjs / install.mjs / import-rules.mjs
 └── test/             node --test 单元 + 集成测试
@@ -119,7 +123,10 @@ mode: always          # always = 强加载；ondemand = 普通模式
 |---|---|---|
 | GET | `/state?workspace=\|session=` | 各分区数据形状（唯一真源）；带工作区/会话时附带项目规则 |
 | GET | `/body?section=rule&id=&workspace=` | 读取单条规则正文 |
+| GET | `/flags` | 输入框优化按钮的开关（是否启用 / llm 是否就绪） |
+| GET | `/routes` | 可选模型路由 + DSH 默认模型 |
 | GET | `/revision` | 数据版本号（写操作 +1，前端轮询刷新） |
+| POST | `/optimize` | 优化一段草稿，返回改写后的文本 |
 | POST | `/action` | `{ section, op, ... }` 统一写入口，返回最新 state |
 
 `section` ∈ `rule | mcp | settings | reveal`。写操作一律返回变更后的完整 state，客户端不做乐观更新。

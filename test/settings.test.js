@@ -34,6 +34,20 @@ test('设置：文件不存在时返回默认值', async () => {
   const current = await settings.readSettings()
   assert.equal(current.rules.approval, 'ask', '默认与平台自带行为一致：每次询问')
   assert.deepEqual(current.rules.allowedWorkspaces, [], '默认没有任何工作区豁免')
+  assert.equal(current.optimize.enabled, true, '提示词优化默认开启')
+  assert.equal(current.optimize.provider, '', '默认跟随 DSH 默认模型')
+})
+
+test('设置：优化段写坏的类型逐字段退回默认，保存时深合并', async () => {
+  const normalized = settings.normalizeSettings({
+    optimize: { enabled: 'yes', provider: 42, model: 'x', reasoningEffort: null, prompt: undefined },
+  })
+  assert.equal(normalized.optimize.enabled, true, '非布尔退回默认')
+  assert.equal(normalized.optimize.provider, '', '非字符串退回空')
+  assert.equal(normalized.optimize.model, 'x')
+  await settings.writeSettings({ optimize: { enabled: false } })
+  assert.equal((await settings.readSettings()).optimize.enabled, false)
+  await settings.writeSettings({ optimize: { enabled: true } })
 })
 
 test('设置：损坏的 JSON 不抛错，退回默认值', async () => {

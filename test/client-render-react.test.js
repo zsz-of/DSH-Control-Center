@@ -161,3 +161,14 @@ test('真实 React：控制中心整页与侧边栏入口都能渲染', async (t
   assert.ok(panelHtml.includes('MCP 服务器'))
   internals.panelStore.close()
 })
+
+test('真实 React：优化按钮在开关关闭时返回 null，开关开启时渲染', async (t) => {
+  if (!ready) return t.skip('缺少 profile 里的 react/react-dom')
+  const { OptimizeButton, flagsStore } = internals.composer
+  const props = { sessionId: 's1', useInput: (select) => select({ draft: '写个脚本' }), inputActions: { setDraft: () => {} } }
+  flagsStore.set({ optimize: { enabled: false, available: true } })
+  assert.equal(OptimizeButton(props), null)
+  flagsStore.set({ optimize: { enabled: true, available: true } })
+  const html = renderToString(React.createElement(OptimizeButton, props))
+  assert.ok(html.includes('优化'))
+})
