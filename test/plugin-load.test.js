@@ -49,7 +49,7 @@ after(async () => {
 /**
  * 造一个最小可用的真 Context。
  *
- * 插件 `inject` 声明的三个服务（`agents` / `webServer` / `skills`）必须在场，
+ * 插件 `inject` 声明的服务（`agents` / `webServer`）必须在场，
  * 否则 cordis 不会调用 `apply`——那样测试会「因为什么都没跑」而假通过，
  * 所以下面那条用例还会断言 API 真的挂上去了。
  */
@@ -59,13 +59,6 @@ function context(specs) {
   ctx.provide('webServer', {
     register(spec) {
       specs.push(spec)
-      return () => {}
-    },
-  })
-  ctx.provide('skills', {
-    // registry 的 provider 工厂契约：`registerProvider(create)` 返回 disposer（不是 provider 本身）。
-    registerProvider(create) {
-      create({ invalidate: () => {}, signal: new AbortController().signal })
       return () => {}
     },
   })

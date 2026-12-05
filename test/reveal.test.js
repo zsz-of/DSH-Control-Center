@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { reveal } from '../lib/api.js'
+import { reveal } from '../lib/reveal.js'
 
 let home
 /** 各平台「打开 / 定位」用的命令与参数形态。 */
