@@ -1,8 +1,8 @@
 {
   "name": "dsh-control-center",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "统一的规则 / 技能 / 记忆 / MCP / 备份 图形化管理设置页 + 输入框上的 AI 提示词优化 + 会话彻底删除（DSH 客户端插件，host + web 双面孔）",
+  "description": "规则 / MCP 统一图形化管理中心（DSH 客户端插件，host + web 双面孔）",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -45,15 +45,10 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2",
-    "@deepseek-ai/dsh-agent": "*",
     "@deepseek-ai/dsh-app-boot": "*",
     "@deepseek-ai/dsh-atomic-write": "*",
-    "@deepseek-ai/dsh-fs": "*",
-    "@deepseek-ai/dsh-host-webserver": "*",
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-mcp-client": "*",
-    "@deepseek-ai/dsh-skill": "*",
-    "@deepseek-ai/dsh-system-prompt": "*",
     "@deepseek-ai/dsh-tools": "*"
   }
 }

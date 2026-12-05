@@ -6,7 +6,7 @@
  */
 
 import { strict as assert } from 'node:assert'
-import { readFile, rm, stat, mkdtemp } from 'node:fs/promises'
+import { rm, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -78,63 +78,6 @@ test('规则：非法输入在写盘前就报错', async () => {
   await assert.rejects(() => store.writeRule({ name: 'a', mode: 'always', body: '   ' }), /正文不能为空/)
   await assert.rejects(() => store.writeRule({ file: '不存在.md', name: 'a', body: 'x' }), /不存在/)
   assert.deepEqual(await store.listRules(), [])
-})
-
-test('技能：目录 bundle 往返，且停用没有副作用', async () => {
-  const created = await store.writeSkill({
-    id: 'my-helper',
-    description: '一句话说明',
-    whenToUse: '当用户提到 X 时',
-    body: '技能正文',
-  })
-  assert.equal(created.kind, 'bundle')
-  assert.equal(created.modelInvocable, true)
-  assert.equal(created.userInvocable, true)
-  // 落成 <id>/SKILL.md
-  await stat(join(home, '.dsh', 'skills', 'my-helper', 'SKILL.md'))
-
-  const read = await store.readSkill('my-helper')
-  assert.equal(read.body, '技能正文')
-  assert.equal(read.skill.whenToUse, '当用户提到 X 时')
-
-  const restricted = await store.writeSkill({
-    id: 'my-helper',
-    description: '一句话说明',
-    body: '技能正文',
-    modelInvocable: false,
-  })
-  assert.equal(restricted.modelInvocable, false)
-  assert.equal(restricted.userInvocable, true)
-
-  const raw = await readFile(join(home, '.dsh', 'skills', 'my-helper', 'SKILL.md'), 'utf8')
-  assert.match(raw, /disable-model-invocation: true/)
-
-  await store.deleteSkill('my-helper')
-  assert.deepEqual(await store.listSkills(), [])
-})
-
-test('技能：非法名字与空描述被拒（模型靠描述判断何时加载）', async () => {
-  await assert.rejects(() => store.writeSkill({ id: 'Bad Name', description: 'd', body: 'b' }), /kebab-case/)
-  await assert.rejects(() => store.writeSkill({ id: 'ok', description: '  ', body: 'b' }), /描述不能为空/)
-  await assert.rejects(() => store.writeSkill({ id: 'ok', description: 'd', body: ' ' }), /正文不能为空/)
-})
-
-test('技能：平铺 <name>.md 也能被识别并编辑', async () => {
-  const { mkdir, writeFile } = await import('node:fs/promises')
-  await mkdir(join(home, '.dsh', 'skills'), { recursive: true })
-  await writeFile(
-    join(home, '.dsh', 'skills', 'flat-one.md'),
-    '---\nname: flat-one\ndescription: 平铺技能\n---\n\n平铺正文\n',
-    'utf8',
-  )
-  const listed = (await store.listSkills()).find((item) => item.id === 'flat-one')
-  assert.equal(listed.kind, 'flat')
-  const read = await store.readSkill('flat-one')
-  assert.equal(read.body, '平铺正文')
-  // 编辑平铺技能要保持平铺，不擅自迁移成目录。
-  const saved = await store.writeSkill({ id: 'flat-one', description: '平铺技能', body: '改过' })
-  assert.equal(saved.kind, 'flat')
-  await store.deleteSkill('flat-one')
 })
 
 test('MCP：缺文件返回空表；坏 JSON 不抛错而是给出可显示的错误', async () => {
