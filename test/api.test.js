@@ -317,3 +317,30 @@ test('API：reveal 打开的就是按钮给的目录（含旧 dir 名字），�
   assert.equal(calls.length, 1)
   assert.equal(calls[0].args[0], target)
 })
+
+test('API：提示词优化——flags 开关、routes 路由、/optimize 改写', async (t) => {
+  if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
+  const optimize = {
+    routes: async () => [{ provider: 'p1', providerName: 'P1', model: 'm1', modelName: 'M1' }],
+    optimize: async (text, options) => ({ optimized: `[${text}]`, provider: 'p1', model: 'm1' }),
+  }
+  const handler = mountRuntime({ optimize })
+  const flags = await call(handler, 'GET', '/api/dsh-control-center/flags')
+  assert.equal(flags.body.flags.optimize.enabled, true)
+  assert.equal(flags.body.flags.optimize.available, true)
+  const routes = await call(handler, 'GET', '/api/dsh-control-center/routes')
+  assert.equal(routes.body.routes.length, 1)
+  const optimized = await call(handler, 'POST', '/api/dsh-control-center/optimize', { text: '写个脚本' })
+  assert.equal(optimized.status, 200)
+  assert.equal(optimized.body.optimized, '[写个脚本]')
+})
+
+test('API：llm 未就绪时 flags.available=false、/optimize 返回 400', async (t) => {
+  if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
+  const handler = mountRuntime({})
+  const flags = await call(handler, 'GET', '/api/dsh-control-center/flags')
+  assert.equal(flags.body.flags.optimize.available, false)
+  const optimized = await call(handler, 'POST', '/api/dsh-control-center/optimize', { text: 'x' })
+  assert.equal(optimized.status, 400)
+  assert.match(optimized.body.error, /尚未就绪/)
+})

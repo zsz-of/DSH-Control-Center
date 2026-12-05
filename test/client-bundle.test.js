@@ -172,7 +172,13 @@ test('客户端 bundle：apply 注册侧边栏入口、整页与会话规则视�
   exports.apply(ctx)
   for (const [, run] of pending) run()
   const names = [...new Set(registered.map((item) => item.options.name))].sort()
-  assert.deepEqual(names, ['conversation.view', 'shell.overlay', 'sidebar.footer.action'])
+  assert.deepEqual(names, [
+    'conversation.input.overlay',
+    'conversation.input.right',
+    'conversation.view',
+    'shell.overlay',
+    'sidebar.footer.action',
+  ])
   // 会话视图排在「对话」(0) 与「轨迹」(10) 之间。
   const view = registered.find((item) => item.options.name === 'conversation.view')
   assert.equal(view.options.id, 'control-center-rules')
@@ -296,4 +302,32 @@ test('客户端 bundle：只认领控制中心自己的提问卡（别人的卡�
   await new Promise((resolve) => setTimeout(resolve, 5))
   assert.equal(later.attrs['data-dcc-rule-ask'], '1')
   assert.equal(mine.attrs['data-dcc-rule-ask'], '1', '已经认领过的不再重复处理')
+})
+
+test('客户端 bundle：优化按钮在开关关闭时返回空，开启时渲染按钮与撤销', async () => {
+  const exports = await loadBundle()
+  const { OptimizeButton, ComposerVeil, canUndoOptimize, flagsStore } = exports.__internals.composer
+  assert.equal(typeof OptimizeButton, 'function')
+  assert.equal(typeof ComposerVeil, 'function')
+
+  const props = { sessionId: 's1', useInput: (select) => select({ draft: '写个脚本' }), inputActions: { setDraft: () => {} } }
+  // 开关还没拉到（flags 为 null）→ 不渲染。
+  flagsStore.set(null)
+  stateQueue = []
+  assert.equal(OptimizeButton(props), null)
+  // 开关关闭 → 不渲染。
+  flagsStore.set({ optimize: { enabled: false, available: true } })
+  stateQueue = []
+  assert.equal(OptimizeButton(props), null)
+  // 开关开启 → 渲染按钮。
+  flagsStore.set({ optimize: { enabled: true, available: true } })
+  stateQueue = []
+  assert.ok(OptimizeButton(props) !== null)
+  // 遮罩组件永远渲染一个隐藏锚点（它只负责挂 class）。
+  assert.ok(ComposerVeil({ sessionId: 's1' }) !== undefined)
+
+  // 撤销只在「刚优化完且草稿非空」时可用。
+  assert.equal(canUndoOptimize({ kind: 'done' }, '优化后的'), true)
+  assert.equal(canUndoOptimize({ kind: 'done' }, ''), false, '草稿被清空（发送后）不该再显示撤销')
+  assert.equal(canUndoOptimize({ kind: 'idle' }, 'x'), false)
 })
