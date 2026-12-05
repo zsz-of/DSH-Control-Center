@@ -5,9 +5,6 @@
 
 开发者：zsz　版本：1.1.0
 
-- 仓库地址：<https://github.com/zsz-of/Z-DSH-Control-Center>
-- 更新获取：<https://github.com/zsz-of/Z-DSH-Control-Center/releases/latest>
-
 ## 许可证
 
 本程序基于 **GNU General Public License v3.0 (GPLv3)** 开源协议发布。
@@ -19,6 +16,9 @@ This program is free software: you can redistribute it and/or modify it under th
 本程序分发时附带希望其有用的保证，但不提供任何担保；甚至不提供适销性或特定用途适用性的默示担保。详见 [LICENSE](LICENSE)。
 
 ---
+
+- 仓库地址：<https://github.com/zsz-of/Z-DSH-Control-Center>
+- 更新获取：<https://github.com/zsz-of/Z-DSH-Control-Center/releases/latest>
 
 编写语言：JavaScript（ESM，Node.js 20+，运行时零第三方依赖）
 依赖环境：DeepSeek Harness（dsh）NEXT 及其 peer 包（cordis / dsh-llm / dsh-app-boot /
