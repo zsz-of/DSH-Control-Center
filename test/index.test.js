@@ -109,11 +109,11 @@ test('host 接线：apply() 注册注入钩子、MCP 运行时与 HTTP 路由', 
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const { ctx, captured } = stubContext()
   plugin.apply(ctx)
-  assert.equal(plugin.name, 'control-center')
+  assert.equal(plugin.name, 'z-dsh-control-center')
   assert.deepEqual(plugin.inject, ['agents', 'webServer'])
   assert.ok(captured.handlers.has('agent/pre-step'), '必须注册 pre-step 注入')
   assert.equal(captured.routes.length, 1)
-  assert.equal(captured.routes[0].path, '/api/dsh-control-center')
+  assert.equal(captured.routes[0].path, '/api/z-dsh-control-center')
   assert.equal(captured.routes[0].kind, 'prefix')
   assert.ok(captured.disposers.length >= 1)
 })
@@ -139,7 +139,7 @@ test('注入消息的来源是生产者自有的 kind', async (t) => {
   const handler = captured.handlers.get('agent/pre-step')
   const decision = await runPreStep(handler, '', { header: { cwd: '' } })
   if (decision.messages.length > 0) {
-    assert.equal(decision.messages[0].source.kind, 'plugin:control-center')
+    assert.equal(decision.messages[0].source.kind, 'plugin:z-dsh-control-center')
   }
 })
 

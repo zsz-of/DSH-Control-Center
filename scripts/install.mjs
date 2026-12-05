@@ -8,7 +8,7 @@
  * 1. `Source/node_modules/@deepseek-ai` → 指向 harness 的 `@deepseek-ai`。
  *    这是必需的：插件以**链接**方式装进 profile 后，Node 会从真实路径向上找依赖，
  *    只有补齐这一层 `@deepseek-ai/*` 才能解析出 `dsh-llm` / `dsh-mcp-client`。
- * 2. `<profile>/node_modules/dsh-control-center` → 指向本仓库 `Source/`（junction）。
+ * 2. `<profile>/node_modules/z-dsh-control-center` → 指向本仓库 `Source/`（junction）。
  *    用链接而不是复制：改代码即生效，不存在「两份源码互相漂移」。
  * 3. `<profile>/package.json`：加进 `dependencies` 与 `dsh.profile.bundles`。
  *    bundles 才是真正的挂载名单；本包自带的 `cordis.patch.yml`（`dsh.bundle.patch`）
@@ -29,7 +29,7 @@
  *   node scripts/install.mjs --revert        # 回滚
  *   node scripts/install.mjs --dry-run       # 只打印将要做的改动
  *
- * @module dsh-control-center/scripts/install
+ * @module z-dsh-control-center/scripts/install
  */
 
 import { existsSync } from 'node:fs'
@@ -41,9 +41,9 @@ import { spawnSync } from 'node:child_process'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SOURCE = resolve(HERE, '..')
-const PACKAGE_NAME = 'dsh-control-center'
+const PACKAGE_NAME = 'z-dsh-control-center'
 /** 组合结果里出现的插件行 id（与 `cordis.patch.yml` 的 insert 行一致）。 */
-const PLUGIN_ID = 'control-center'
+const PLUGIN_ID = 'z-dsh-control-center'
 
 /** 解析命令行参数。 */
 function parseArgs(argv) {

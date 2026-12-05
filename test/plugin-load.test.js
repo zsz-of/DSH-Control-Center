@@ -79,6 +79,6 @@ test('加载后 API 真的挂到了 webServer 上（不是「没进 apply 所以
   await ctx.plugin(plugin)
   assert.equal(specs.length, 1, 'API 应该注册一次')
   assert.equal(specs[0].kind, 'prefix')
-  assert.equal(specs[0].path, '/api/dsh-control-center')
+  assert.equal(specs[0].path, '/api/z-dsh-control-center')
   assert.equal(typeof specs[0].handler, 'function')
 })

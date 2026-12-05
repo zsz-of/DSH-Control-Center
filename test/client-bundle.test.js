@@ -91,7 +91,7 @@ async function loadBundle() {
   // eslint-disable-next-line no-new-func
   new Function('window', 'document', 'navigator', source)(globalThis.window, globalThis.document, globalThis.navigator)
   assert.ok(registration !== undefined, 'bundle 没有调用 window.__ModuleLoader__.load')
-  assert.equal(registration.id, 'dsh-control-center')
+  assert.equal(registration.id, 'z-dsh-control-center')
   return registration.factory(fakeRequire)
 }
 
@@ -102,8 +102,8 @@ function fixtureState(overrides = {}) {
     paths: {
       rules: 'C:\\Users\\me\\.dsh\\rules',
       mcp: 'C:\\Users\\me\\.dsh\\mcp.json',
-      config: 'C:\\Users\\me\\.dsh\\control-center',
-      settingsFile: 'C:\\Users\\me\\.dsh\\control-center\\settings.json',
+      config: 'C:\\Users\\me\\.dsh\\z-dsh-control-center',
+      settingsFile: 'C:\\Users\\me\\.dsh\\z-dsh-control-center\\settings.json',
     },
     budget: { rules: 32768 },
     rules: {
@@ -181,11 +181,11 @@ test('客户端 bundle：apply 注册侧边栏入口、整页与会话规则视�
   ])
   // 会话视图排在「对话」(0) 与「轨迹」(10) 之间。
   const view = registered.find((item) => item.options.name === 'conversation.view')
-  assert.equal(view.options.id, 'control-center-rules')
+  assert.equal(view.options.id, 'z-dsh-control-center-rules')
   assert.equal(view.options.priority, 5)
   assert.equal(view.options.label(), '规则')
 
-  const style = createdNodes.find((node) => node.id === 'dsh-control-center-style')
+  const style = createdNodes.find((node) => node.id === 'z-dsh-control-center-style')
   assert.ok(style !== undefined, 'apply 必须注入样式表')
   assert.equal(typeof style.textContent, 'string')
   assert.ok(style.textContent.length > 4096, `样式表太短（${style.textContent.length} 字节）`)

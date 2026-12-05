@@ -82,7 +82,7 @@ function fixtureState() {
     root: 'C:\\Users\\me\\.dsh',
     paths: {
       rules: 'C:\\Users\\me\\.dsh\\rules', mcp: 'C:\\Users\\me\\.dsh\\mcp.json',
-      config: 'C:\\Users\\me\\.dsh\\control-center', settingsFile: 'C:\\Users\\me\\.dsh\\control-center\\settings.json',
+      config: 'C:\\Users\\me\\.dsh\\z-dsh-control-center', settingsFile: 'C:\\Users\\me\\.dsh\\z-dsh-control-center\\settings.json',
     },
     budget: { rules: 32768 },
     rules: {
