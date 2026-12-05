@@ -72,7 +72,7 @@ test('reveal：旧客户端 bundle 发的 `dir` 仍然认，且 `path` 优先', 
 })
 
 test('reveal：定位已存在的文件时用 /select, 而不是把文件当程序打开', async () => {
-  const dir = join(home, 'control-center')
+  const dir = join(home, 'z-dsh-control-center')
   const file = join(dir, 'mcp.json')
   await mkdir(dir, { recursive: true })
   await writeFile(file, '{}')
@@ -86,11 +86,11 @@ test('reveal：定位已存在的文件时用 /select, 而不是把文件当程�
 })
 
 test('reveal：文件还不存在时退回打开它所在的目录（explorer 会去开桌面，不能那么干）', async () => {
-  const file = join(home, 'control-center', 'backups', '还没建过的产物.zip')
+  const file = join(home, 'z-dsh-control-center', 'backups', '还没建过的产物.zip')
   const { launch, calls } = fakeLaunch()
   const result = await reveal({ file }, launch)
   assert.equal(result.kind, 'dir')
-  assert.equal(result.target, join(home, 'control-center', 'backups'))
+  assert.equal(result.target, join(home, 'z-dsh-control-center', 'backups'))
   assert.equal((await stat(result.target)).isDirectory(), true, '父目录必须先被建出来')
   assert.equal(calls[0].args[0], result.target)
 })

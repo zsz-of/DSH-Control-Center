@@ -18,7 +18,7 @@
  *        --always "00-驾驭工程核心规则.md" --exclude "AGENTS.md"
  *   node scripts/import-rules.mjs --from <file.md> --name "全局开发规则"
  *
- * @module dsh-control-center/scripts/import-rules
+ * @module z-dsh-control-center/scripts/import-rules
  */
 
 import { existsSync } from 'node:fs'

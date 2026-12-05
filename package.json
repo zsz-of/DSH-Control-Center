@@ -1,8 +1,17 @@
 {
-  "name": "dsh-control-center",
+  "name": "z-dsh-control-center",
   "version": "1.1.0",
   "private": true,
   "description": "规则 / MCP 统一图形化管理中心（DSH 客户端插件，host + web 双面孔）",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zsz-of/Z-DSH-Control-Center.git"
+  },
+  "homepage": "https://github.com/zsz-of/Z-DSH-Control-Center#readme",
+  "bugs": {
+    "url": "https://github.com/zsz-of/Z-DSH-Control-Center/issues"
+  },
+  "updateUrl": "https://github.com/zsz-of/Z-DSH-Control-Center/releases/latest",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {

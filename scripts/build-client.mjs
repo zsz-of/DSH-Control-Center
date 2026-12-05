@@ -14,7 +14,7 @@
  * 用法：`node scripts/build-client.mjs [--check]`
  *   --check  只校验已存在的 lib/client.js 与片段是否同步（CI / 安装前用），不写文件
  *
- * @module dsh-control-center/scripts/build-client
+ * @module z-dsh-control-center/scripts/build-client
  */
 
 import { readFile, readdir, writeFile } from 'node:fs/promises'

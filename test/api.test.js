@@ -180,7 +180,7 @@ function call(handler, method, url, payload) {
 test('API：GET /state 返回规则 / MCP / 设置的数据形状', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  const response = await call(handler, 'GET', '/api/dsh-control-center/state')
+  const response = await call(handler, 'GET', '/api/z-dsh-control-center/state')
   assert.equal(response.status, 200)
   assert.equal(response.body.ok, true)
   const state = response.body.state
@@ -196,39 +196,39 @@ test('API：GET /state 返回规则 / MCP / 设置的数据形状', async (t) =>
 test('API：规则写入后返回完整 state，正文可由 /body 读回', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  const saved = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const saved = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'rule', op: 'save', rule: { name: '测试规则', description: 'd', mode: 'always', body: '规则正文' },
   })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.ok, true)
   assert.equal(saved.body.state.rules.items.length, 1)
   const file = saved.body.state.rules.items[0].file
-  const body = await call(handler, 'GET', `/api/dsh-control-center/body?section=rule&id=${encodeURIComponent(file)}`)
+  const body = await call(handler, 'GET', `/api/z-dsh-control-center/body?section=rule&id=${encodeURIComponent(file)}`)
   assert.equal(body.body.body, '规则正文')
 })
 
 test('API：非法输入返回 400 + 可读原因，且不写盘', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  const bad = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const bad = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'rule', op: 'save', rule: { name: '   ', mode: 'always', body: 'x' },
   })
   assert.equal(bad.status, 400)
   assert.equal(bad.body.ok, false)
   assert.match(bad.body.error, /名称不能为空/)
-  const unknown = await call(handler, 'POST', '/api/dsh-control-center/action', { section: 'backup', op: 'create' })
+  const unknown = await call(handler, 'POST', '/api/z-dsh-control-center/action', { section: 'backup', op: 'create' })
   assert.equal(unknown.status, 400, '备份分区已移除')
 })
 
 test('API：设置保存后立即反映在 /state 上', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  const saved = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const saved = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'settings', op: 'save', settings: { rules: { approval: 'deny-always' } },
   })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.state.settings.rules.approval, 'deny-always')
-  await call(handler, 'POST', '/api/dsh-control-center/action', {
+  await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'settings', op: 'save', settings: { rules: { approval: 'ask' } },
   })
 })
@@ -236,17 +236,17 @@ test('API：设置保存后立即反映在 /state 上', async (t) => {
 test('API：全局规则与项目规则各走一套目录，互不串味', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  await call(handler, 'POST', '/api/dsh-control-center/action', {
+  await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'rule', op: 'save', rule: { name: '全局', mode: 'always', body: 'g' },
   })
   const ws = join(home, 'workspace')
-  await call(handler, 'POST', '/api/dsh-control-center/action', {
+  await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'rule', op: 'save', scope: 'project', workspace: ws, rule: { name: '项目', mode: 'always', body: 'p' },
   })
-  const globalState = await call(handler, 'GET', '/api/dsh-control-center/state')
+  const globalState = await call(handler, 'GET', '/api/z-dsh-control-center/state')
   assert.equal(globalState.body.state.rules.items.length, 1)
   assert.equal(globalState.body.state.project, null)
-  const projectState = await call(handler, 'GET', `/api/dsh-control-center/state?workspace=${encodeURIComponent(ws)}`)
+  const projectState = await call(handler, 'GET', `/api/z-dsh-control-center/state?workspace=${encodeURIComponent(ws)}`)
   assert.equal(projectState.body.state.project.items.length, 1)
   assert.equal(projectState.body.state.project.workspace, ws)
 })
@@ -254,7 +254,7 @@ test('API：全局规则与项目规则各走一套目录，互不串味', async
 test('API：项目规则缺工作区时报错', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  const bad = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const bad = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'rule', op: 'save', scope: 'project', rule: { name: 'x', mode: 'always', body: 'x' },
   })
   assert.equal(bad.status, 400)
@@ -266,28 +266,28 @@ test('API：/revision 随写操作递增，读操作不动', async (t) => {
   let revision = 0
   const runtime = { revision, bumpRevision() { revision += 1 } }
   const handler = mountRuntime(runtime)
-  const before = (await call(handler, 'GET', '/api/dsh-control-center/revision')).body.revision
-  await call(handler, 'GET', '/api/dsh-control-center/state')
-  assert.equal((await call(handler, 'GET', '/api/dsh-control-center/revision')).body.revision, before, '读操作不 bump')
-  await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const before = (await call(handler, 'GET', '/api/z-dsh-control-center/revision')).body.revision
+  await call(handler, 'GET', '/api/z-dsh-control-center/state')
+  assert.equal((await call(handler, 'GET', '/api/z-dsh-control-center/revision')).body.revision, before, '读操作不 bump')
+  await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'rule', op: 'save', rule: { name: 'x', mode: 'always', body: 'x' },
   })
-  assert.equal((await call(handler, 'GET', '/api/dsh-control-center/revision')).body.revision, before + 1)
+  assert.equal((await call(handler, 'GET', '/api/z-dsh-control-center/revision')).body.revision, before + 1)
 })
 
 test('API：MCP 保存 / 删除 / 启停 / 迁移都走官方行', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
-  const saved = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const saved = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'mcp', op: 'save', server: { name: 'demo', transport: 'stdio', command: 'npx' },
   })
   assert.equal(saved.status, 200)
   assert.equal(saved.body.state.mcp.items.length, 1)
-  const toggled = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const toggled = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'mcp', op: 'toggle', name: 'demo', enabled: false,
   })
   assert.equal(toggled.body.state.mcp.items[0].enabled, false)
-  const removed = await call(handler, 'POST', '/api/dsh-control-center/action', {
+  const removed = await call(handler, 'POST', '/api/z-dsh-control-center/action', {
     section: 'mcp', op: 'delete', name: 'demo',
   })
   assert.deepEqual(removed.body.state.mcp.items, [])
@@ -297,7 +297,7 @@ test('API：不支持的分区被明确拒绝', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mount()
   for (const section of ['skill', 'memory', 'backup', 'scan', 'session', 'model']) {
-    const response = await call(handler, 'POST', '/api/dsh-control-center/action', { section, op: 'list' })
+    const response = await call(handler, 'POST', '/api/z-dsh-control-center/action', { section, op: 'list' })
     assert.equal(response.status, 400, `${section} 分区应被拒绝`)
   }
 })
@@ -311,7 +311,7 @@ test('API：reveal 打开的就是按钮给的目录（含旧 dir 名字），�
   // mountApi 的 runtime 没有引用外层 revision，单独验证 reveal 不 bump：用 mountRuntime 做不到注入 launch，
   // 因此这里只验证目标与命令；revision 不动由 mountRuntime 的读操作用例覆盖。
   const target = join(home, 'rules')
-  const response = await call(handler, 'POST', '/api/dsh-control-center/action', { section: 'reveal', path: target })
+  const response = await call(handler, 'POST', '/api/z-dsh-control-center/action', { section: 'reveal', path: target })
   assert.equal(response.status, 200)
   assert.equal(response.body.result.target, target)
   assert.equal(calls.length, 1)
@@ -325,12 +325,12 @@ test('API：提示词优化——flags 开关、routes 路由、/optimize 改写
     optimize: async (text, options) => ({ optimized: `[${text}]`, provider: 'p1', model: 'm1' }),
   }
   const handler = mountRuntime({ optimize })
-  const flags = await call(handler, 'GET', '/api/dsh-control-center/flags')
+  const flags = await call(handler, 'GET', '/api/z-dsh-control-center/flags')
   assert.equal(flags.body.flags.optimize.enabled, true)
   assert.equal(flags.body.flags.optimize.available, true)
-  const routes = await call(handler, 'GET', '/api/dsh-control-center/routes')
+  const routes = await call(handler, 'GET', '/api/z-dsh-control-center/routes')
   assert.equal(routes.body.routes.length, 1)
-  const optimized = await call(handler, 'POST', '/api/dsh-control-center/optimize', { text: '写个脚本' })
+  const optimized = await call(handler, 'POST', '/api/z-dsh-control-center/optimize', { text: '写个脚本' })
   assert.equal(optimized.status, 200)
   assert.equal(optimized.body.optimized, '[写个脚本]')
 })
@@ -338,9 +338,9 @@ test('API：提示词优化——flags 开关、routes 路由、/optimize 改写
 test('API：llm 未就绪时 flags.available=false、/optimize 返回 400', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-llm 链接')
   const handler = mountRuntime({})
-  const flags = await call(handler, 'GET', '/api/dsh-control-center/flags')
+  const flags = await call(handler, 'GET', '/api/z-dsh-control-center/flags')
   assert.equal(flags.body.flags.optimize.available, false)
-  const optimized = await call(handler, 'POST', '/api/dsh-control-center/optimize', { text: 'x' })
+  const optimized = await call(handler, 'POST', '/api/z-dsh-control-center/optimize', { text: 'x' })
   assert.equal(optimized.status, 400)
   assert.match(optimized.body.error, /尚未就绪/)
 })

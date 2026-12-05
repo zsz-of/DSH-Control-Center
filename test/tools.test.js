@@ -2,7 +2,7 @@
  * 工具层测试（精简后只有「规则 + MCP」）。
  *
  * 权限分级：MCP 配置类工具**不需要**审批；只有规则写入
- * （`control_center_rule_write` / `_delete`）**必须**审批。
+ * （`z_dsh_control_center_rule_write` / `_delete`）**必须**审批。
  *
  * 用桩 ctx.tools 把工具注册下来后直接调 execute；审批闸门单独用 `tools/pre-execute` 验证。
  */
@@ -114,13 +114,13 @@ test('工具：注册齐了规则与 MCP 的五个工具，且只有规则写入
   const { registered } = mount()
   const names = [...registered.keys()].sort()
   assert.deepEqual(names, [
-    'control_center_mcp',
-    'control_center_overview',
-    'control_center_rule_delete',
-    'control_center_rule_list',
-    'control_center_rule_write',
+    'z_dsh_control_center_mcp',
+    'z_dsh_control_center_overview',
+    'z_dsh_control_center_rule_delete',
+    'z_dsh_control_center_rule_list',
+    'z_dsh_control_center_rule_write',
   ])
-  assert.deepEqual(tools.APPROVAL_REQUIRED, ['control_center_rule_write', 'control_center_rule_delete'])
+  assert.deepEqual(tools.APPROVAL_REQUIRED, ['z_dsh_control_center_rule_write', 'z_dsh_control_center_rule_delete'])
   for (const name of names) {
     assert.equal(typeof registered.get(name).execute, 'function', `${name} 缺少 execute`)
     assert.equal(typeof registered.get(name).description, 'string')
@@ -132,7 +132,7 @@ test('工具：配置类不需要审批，规则写入必须 ask', async (t) => 
   const { gate } = mount()
   assert.equal(typeof gate, 'function', '必须注册 tools/pre-execute 闸门')
   const next = () => 'allow'
-  for (const name of ['control_center_mcp', 'control_center_overview', 'control_center_rule_list']) {
+  for (const name of ['z_dsh_control_center_mcp', 'z_dsh_control_center_overview', 'z_dsh_control_center_rule_list']) {
     assert.equal(await gate({ name }, next), 'allow', `${name} 不该要求审批`)
   }
   for (const name of tools.APPROVAL_REQUIRED) {
@@ -146,7 +146,7 @@ test('工具：会话审批被预设关掉时，闸门直接说清原因', async
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-tools 链接')
   const next = () => 'allow'
   const never = mount({ effectivePolicy: () => 'never' })
-  assert.equal(await never.gate({ name: 'control_center_rule_list' }, next), 'allow', '非规则写入不受影响')
+  assert.equal(await never.gate({ name: 'z_dsh_control_center_rule_list' }, next), 'allow', '非规则写入不受影响')
   for (const name of tools.APPROVAL_REQUIRED) {
     const decision = await never.gate({ name, agent: { session: {} } }, next)
     assert.equal(decision.kind, 'deny', `${name} 在 approval=never 下不该走 ask`)
@@ -159,10 +159,10 @@ test('工具：闸门按「规则」页的三档审批分流', async (t) => {
   const next = () => 'allow'
   const allow = mount()
   await store.writeSettings({ rules: { approval: 'allow' } })
-  assert.equal(await allow.gate({ name: 'control_center_rule_write' }, next), 'allow')
+  assert.equal(await allow.gate({ name: 'z_dsh_control_center_rule_write' }, next), 'allow')
   const deny = mount()
   await store.writeSettings({ rules: { approval: 'deny-always' } })
-  const decision = await deny.gate({ name: 'control_center_rule_write' }, next)
+  const decision = await deny.gate({ name: 'z_dsh_control_center_rule_write' }, next)
   assert.equal(decision.kind, 'deny')
   await store.writeSettings({ rules: { approval: 'ask' } })
 })
@@ -170,25 +170,25 @@ test('工具：闸门按「规则」页的三档审批分流', async (t) => {
 test('工具：规则写入只在用户审批通过后才落盘（默认全局，也可写项目）', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-tools 链接')
   const { registered } = mount()
-  const out = await run(registered, 'control_center_rule_write', { name: '规则甲', mode: 'always', body: '正文' })
+  const out = await run(registered, 'z_dsh_control_center_rule_write', { name: '规则甲', mode: 'always', body: '正文' })
   assert.match(out, /已保存全局规则/)
   assert.equal((await store.listRules()).length, 1)
-  const list = await run(registered, 'control_center_rule_list', {})
+  const list = await run(registered, 'z_dsh_control_center_rule_list', {})
   assert.match(list, /规则甲/)
 })
 
 test('工具：MCP 增删启停走官方行，非法输入报可读错误', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-tools 链接')
   const { registered } = mount()
-  await run(registered, 'control_center_mcp', { action: 'add', name: 'demo', transport: 'stdio', command: 'npx' })
-  let list = await run(registered, 'control_center_mcp', { action: 'list' })
+  await run(registered, 'z_dsh_control_center_mcp', { action: 'add', name: 'demo', transport: 'stdio', command: 'npx' })
+  let list = await run(registered, 'z_dsh_control_center_mcp', { action: 'list' })
   assert.match(list, /demo/)
-  await run(registered, 'control_center_mcp', { action: 'disable', name: 'demo' })
-  list = await run(registered, 'control_center_mcp', { action: 'list' })
+  await run(registered, 'z_dsh_control_center_mcp', { action: 'disable', name: 'demo' })
+  list = await run(registered, 'z_dsh_control_center_mcp', { action: 'list' })
   assert.match(list, /已停用/)
-  await assert.rejects(() => run(registered, 'control_center_mcp', { action: 'add', name: 'bad name!', transport: 'stdio', command: 'x' }), /服务器名/)
-  await run(registered, 'control_center_mcp', { action: 'remove', name: 'demo' })
-  list = await run(registered, 'control_center_mcp', { action: 'list' })
+  await assert.rejects(() => run(registered, 'z_dsh_control_center_mcp', { action: 'add', name: 'bad name!', transport: 'stdio', command: 'x' }), /服务器名/)
+  await run(registered, 'z_dsh_control_center_mcp', { action: 'remove', name: 'demo' })
+  list = await run(registered, 'z_dsh_control_center_mcp', { action: 'list' })
   assert.match(list, /没有登记/)
 })
 
@@ -198,7 +198,7 @@ test('工具：概览会同时报全局与项目规则', async (t) => {
   await store.writeRule({ name: '全局', mode: 'always', body: 'g' })
   const ws = join(home, 'workspace')
   await store.writeRule({ name: '项目', mode: 'always', body: 'p' }, { scope: 'project', workspace: ws })
-  const out = await run(registered, 'control_center_overview', { workspace: ws })
+  const out = await run(registered, 'z_dsh_control_center_overview', { workspace: ws })
   assert.match(out, /全局规则 1 条/)
   assert.match(out, /项目规则目录/)
   assert.match(out, /项目/)
@@ -207,9 +207,9 @@ test('工具：概览会同时报全局与项目规则', async (t) => {
 test('工具：写操作 bump 版本号、读操作不 bump', async (t) => {
   if (!ready) return t.skip('缺少 @deepseek-ai/dsh-tools 链接')
   const { registered, state } = mount()
-  await run(registered, 'control_center_rule_list', {})
+  await run(registered, 'z_dsh_control_center_rule_list', {})
   assert.equal(state.revision, 0, '读操作不 bump')
-  await run(registered, 'control_center_rule_write', { name: 'x', mode: 'always', body: 'x' })
+  await run(registered, 'z_dsh_control_center_rule_write', { name: 'x', mode: 'always', body: 'x' })
   assert.equal(state.revision, 1)
 })
 

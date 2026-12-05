@@ -131,7 +131,7 @@ test('MCP：托管块合并进 patch 的四种情况', async (t) => {
   // ④ 删到没有服务器 → 删块；文件再没内容时回写 `[]`（官方「本层不生效」的写法）。
   assert.equal(mcp.mergeBlock(block, ''), '[]\n')
   const kept = mcp.mergeBlock(`- id: ui-chat\n  name: x\n\n${block}`, '')
-  assert.ok(!kept.includes('dsh-control-center'))
+  assert.ok(!kept.includes('z-dsh-control-center'))
   assert.ok(kept.includes('- id: ui-chat'))
 })
 
@@ -204,7 +204,7 @@ test('MCP：增删启停整块重写 patch，块外内容不碰', async (t) => {
   await runtime.remove('demo')
   await runtime.remove('web')
   text = await readFile(patchPath, 'utf8')
-  assert.ok(!text.includes('dsh-control-center'), '托管块该整块消失')
+  assert.ok(!text.includes('z-dsh-control-center'), '托管块该整块消失')
   assert.ok(text.includes('- id: ui-chat'))
 })
 

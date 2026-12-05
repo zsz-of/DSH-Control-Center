@@ -1,9 +1,12 @@
-# DSH Control Center
+# Z-DSH-Control-Center
 
 > 把 DSH 里分散的**规则**与 **MCP 服务器**收进同一个图形化控制中心。
 > 侧边栏底部「设置」上方进入；会话里另有「规则」页签编辑当前工作区的项目规则。
 
 开发者：zsz　版本：1.1.0
+
+- 仓库地址：<https://github.com/zsz-of/Z-DSH-Control-Center>
+- 更新获取：<https://github.com/zsz-of/Z-DSH-Control-Center/releases/latest>
 
 ## 许可证
 
@@ -28,7 +31,7 @@ dsh-atomic-write / dsh-tools），由 dsh 以链接方式提供，随宿主版�
   - **强加载**：正文全文注入每个会话；
   - **普通模式**：只注入名称 + 描述 + 绝对路径，模型按需 `read`。
   注入预算 32 KiB，超预算时强加载降级为索引行而不是消失（见 `lib/rules.js`）。
-- **AI 改规则要审批**：Agent 调 `control_center_rule_write` / `_delete` 时会弹确认框。
+- **AI 改规则要审批**：Agent 调 `z_dsh_control_center_rule_write` / `_delete` 时会弹确认框。
   审批档位三选一：每次询问（默认）/ 始终允许 / 禁止且不再询问；「此工作区始终允许」可豁免并在规则页清除。
 - **MCP 服务器（官方接入）**：每台服务器是 profile `cordis.patch.yml` 里的一条
   `@deepseek-ai/dsh-mcp-client` 行，写在带标记的**托管块**里，由官方 Loader 挂载/重连/卸载。
@@ -42,10 +45,10 @@ dsh-atomic-write / dsh-tools），由 dsh 以链接方式提供，随宿主版�
 
 | 工具 | 作用 | 审批 |
 |---|---|---|
-| `control_center_overview` | 看一眼规则与 MCP 现状 | 否 |
-| `control_center_rule_list` | 列规则（可连正文） | 否 |
-| `control_center_rule_write` / `_delete` | 新建 / 覆盖 / 删除规则 | **是** |
-| `control_center_mcp` | MCP 的 list / add / update / remove / enable / disable / reload / migrate | 否 |
+| `z_dsh_control_center_overview` | 看一眼规则与 MCP 现状 | 否 |
+| `z_dsh_control_center_rule_list` | 列规则（可连正文） | 否 |
+| `z_dsh_control_center_rule_write` / `_delete` | 新建 / 覆盖 / 删除规则 | **是** |
+| `z_dsh_control_center_mcp` | MCP 的 list / add / update / remove / enable / disable / reload / migrate | 否 |
 
 ## 目录结构
 
@@ -62,8 +65,8 @@ Source/
 │   ├── mcp.js        MCP 官方行：profile patch 托管块读写 + 官方重载
 │   ├── optimize.js   提示词优化（复用平台 llm，默认关闭思考）
 │   ├── reveal.js     打开目录 / 定位文件（无 peer 依赖，可单测）
-│   ├── tools.js      control_center_* 工具 + 规则审批闸门
-│   ├── api.js        /api/dsh-control-center
+│   ├── tools.js      z_dsh_control_center_* 工具 + 规则审批闸门
+│   ├── api.js        /api/z-dsh-control-center
 │   ├── client/       浏览器侧分片（00-head → 99-tail），规则页 / MCP 页 / 输入框优化按钮
 │   └── client.js     由分片拼接生成（勿手改）
 ├── scripts/          build-client.mjs / install.mjs / import-rules.mjs
@@ -103,7 +106,7 @@ node scripts/install.mjs
 | 项目规则 | `<工作区>/.dsh/rules/<名称>.md` |
 | MCP 服务器（官方行） | profile `cordis.patch.yml` 里的托管块 |
 | 旧 MCP 注册表 | `~/.dsh/mcp.json`（仅迁移来源） |
-| 本插件设置 | `~/.dsh/control-center/settings.json` |
+| 本插件设置 | `~/.dsh/z-dsh-control-center/settings.json` |
 
 规则文件 frontmatter：
 
@@ -117,7 +120,7 @@ mode: always          # always = 强加载；ondemand = 普通模式
 正文…
 ```
 
-## host ↔ client（`/api/dsh-control-center`）
+## host ↔ client（`/api/z-dsh-control-center`）
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
